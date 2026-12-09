@@ -21,11 +21,12 @@ public class CreateStockCommand : IRequest<StockDto>
 
         public async Task<StockDto> Handle(CreateStockCommand command, CancellationToken cancellationToken)
         {
-            var stock = new Stock
+            var stock = new StockEntity
             {
                 Id = Guid.NewGuid(),
                 ProductId = command.ProductId,
-                QuantityAvailable = command.QuantityAvailable
+                QuantityAvailable = command.QuantityAvailable,
+                CreatedAt = DateTime.UtcNow
             };
 
             _context.Stocks.Add(stock);

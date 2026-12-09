@@ -25,7 +25,8 @@ public class DecrementStockCommand : IRequest<DecrementStockResult>
             var affected = await _context.Stocks
                 .Where(s => s.ProductId == command.ProductId && s.QuantityAvailable >= command.Quantity)
                 .ExecuteUpdateAsync(
-                    s => s.SetProperty(x => x.QuantityAvailable, x => x.QuantityAvailable - command.Quantity),
+                    s => s.SetProperty(x => x.QuantityAvailable, x => x.QuantityAvailable - command.Quantity)
+                          .SetProperty(x => x.UpdatedAt, DateTime.UtcNow),
                     cancellationToken);
 
             if (affected > 0)

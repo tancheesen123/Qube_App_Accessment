@@ -27,7 +27,8 @@ public class ReserveStockCommand : IRequest<ReserveStockResult>
                 var affected = await _context.Stocks
                     .Where(s => s.ProductId == item.ProductId && s.QuantityAvailable >= item.Quantity)
                     .ExecuteUpdateAsync(
-                        s => s.SetProperty(x => x.QuantityAvailable, x => x.QuantityAvailable - item.Quantity),
+                        s => s.SetProperty(x => x.QuantityAvailable, x => x.QuantityAvailable - item.Quantity)
+                              .SetProperty(x => x.UpdatedAt, DateTime.UtcNow),
                         cancellationToken);
 
                 if (affected == 0)

@@ -1,8 +1,9 @@
+using Inventory.Core.Domain.Common;
+
 namespace Inventory.Core.Domain.Entities;
 
-public class Stock
+public class StockEntity : BaseEntity
 {
-    public Guid Id { get; set; }
     public Guid ProductId { get; set; }
     public int QuantityAvailable { get; set; }
 

@@ -10,11 +10,11 @@ public class InventoryDbContext : DbContext, IInventoryDbContext
     {
     }
 
-    public DbSet<Stock> Stocks => Set<Stock>();
+    public DbSet<StockEntity> Stocks => Set<StockEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<Stock>(entity =>
+        modelBuilder.Entity<StockEntity>(entity =>
         {
             entity.HasIndex(s => s.ProductId).IsUnique();
         });

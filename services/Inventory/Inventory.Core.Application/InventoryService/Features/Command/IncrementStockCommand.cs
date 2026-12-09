@@ -23,7 +23,8 @@ public class IncrementStockCommand : IRequest<Unit>
             await _context.Stocks
                 .Where(s => s.ProductId == command.ProductId)
                 .ExecuteUpdateAsync(
-                    s => s.SetProperty(x => x.QuantityAvailable, x => x.QuantityAvailable + command.Quantity),
+                    s => s.SetProperty(x => x.QuantityAvailable, x => x.QuantityAvailable + command.Quantity)
+                          .SetProperty(x => x.UpdatedAt, DateTime.UtcNow),
                     cancellationToken);
 
             return Unit.Value;
