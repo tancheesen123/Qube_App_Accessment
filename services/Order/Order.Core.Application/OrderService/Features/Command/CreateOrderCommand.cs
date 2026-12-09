@@ -24,12 +24,12 @@ public class CreateOrderCommand : IRequest<OrderDto>
 
         public async Task<OrderDto> Handle(CreateOrderCommand command, CancellationToken cancellationToken)
         {
-            var order = new Core.Domain.Entities.Order
+            var order = new Core.Domain.Entities.OrderEntity
             {
                 Id = Guid.NewGuid(),
                 Status = OrderStatus.Pending,
                 CreatedAt = DateTime.UtcNow,
-                Items = command.Items.Select(i => new OrderItem
+                Items = command.Items.Select(i => new OrderItemEntity
                 {
                     Id = Guid.NewGuid(),
                     ProductId = i.ProductId,

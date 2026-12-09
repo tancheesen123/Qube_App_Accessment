@@ -10,19 +10,19 @@ public class OrderDbContext : DbContext, IOrderDbContext
     {
     }
 
-    public DbSet<Core.Domain.Entities.Order> Orders => Set<Core.Domain.Entities.Order>();
-    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<Core.Domain.Entities.OrderEntity> Orders => Set<Core.Domain.Entities.OrderEntity>();
+    public DbSet<OrderItemEntity> OrderItems => Set<OrderItemEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<Core.Domain.Entities.Order>(entity =>
+        modelBuilder.Entity<Core.Domain.Entities.OrderEntity>(entity =>
         {
             entity.HasMany(o => o.Items)
                   .WithOne()
                   .HasForeignKey(i => i.OrderId);
         });
 
-        modelBuilder.Entity<OrderItem>(entity =>
+        modelBuilder.Entity<OrderItemEntity>(entity =>
         {
             entity.Property(i => i.UnitPrice).HasPrecision(18, 2);
         });

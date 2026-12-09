@@ -26,6 +26,7 @@ public class StockReservationFailedConsumer : IConsumer<StockReservationFailed>
         }
 
         order.Status = OrderStatus.Rejected;
+        order.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(context.CancellationToken);
     }
 }

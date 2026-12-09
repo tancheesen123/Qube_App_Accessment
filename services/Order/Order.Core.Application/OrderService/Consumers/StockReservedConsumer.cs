@@ -26,6 +26,7 @@ public class StockReservedConsumer : IConsumer<StockReserved>
         }
 
         order.Status = OrderStatus.Confirmed;
+        order.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(context.CancellationToken);
     }
 }

@@ -22,7 +22,7 @@ namespace Order.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-            modelBuilder.Entity("Order.Core.Domain.Entities.Order", b =>
+            modelBuilder.Entity("Order.Core.Domain.Entities.OrderEntity", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -34,12 +34,15 @@ namespace Order.Infrastructure.Persistence.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
                     b.HasKey("Id");
 
                     b.ToTable("Orders");
                 });
 
-            modelBuilder.Entity("Order.Core.Domain.Entities.OrderItem", b =>
+            modelBuilder.Entity("Order.Core.Domain.Entities.OrderItemEntity", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -65,16 +68,16 @@ namespace Order.Infrastructure.Persistence.Migrations
                     b.ToTable("OrderItems");
                 });
 
-            modelBuilder.Entity("Order.Core.Domain.Entities.OrderItem", b =>
+            modelBuilder.Entity("Order.Core.Domain.Entities.OrderItemEntity", b =>
                 {
-                    b.HasOne("Order.Core.Domain.Entities.Order", null)
+                    b.HasOne("Order.Core.Domain.Entities.OrderEntity", null)
                         .WithMany("Items")
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Order.Core.Domain.Entities.Order", b =>
+            modelBuilder.Entity("Order.Core.Domain.Entities.OrderEntity", b =>
                 {
                     b.Navigation("Items");
                 });

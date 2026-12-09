@@ -1,3 +1,5 @@
+using Order.Core.Domain.Common;
+
 namespace Order.Core.Domain.Entities;
 
 public enum OrderStatus
@@ -7,11 +9,9 @@ public enum OrderStatus
     Rejected
 }
 
-public class Order
+public class OrderEntity : BaseEntity
 {
-    public Guid Id { get; set; }
     public OrderStatus Status { get; set; }
-    public DateTime CreatedAt { get; set; }
 
-    public List<OrderItem> Items { get; set; } = new();
+    public List<OrderItemEntity> Items { get; set; } = new();
 }

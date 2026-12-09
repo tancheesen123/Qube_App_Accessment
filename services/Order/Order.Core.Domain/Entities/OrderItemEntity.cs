@@ -1,6 +1,6 @@
 namespace Order.Core.Domain.Entities;
 
-public class OrderItem
+public class OrderItemEntity
 {
     public Guid Id { get; set; }
     public Guid OrderId { get; set; }
