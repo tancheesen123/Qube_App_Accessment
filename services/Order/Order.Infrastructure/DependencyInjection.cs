@@ -2,8 +2,10 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Order.Core.Application.Common.Interfaces.ExternalServices;
 using Order.Core.Application.Common.Interfaces.Repositories;
 using Order.Core.Application.OrderService.Consumers;
+using Order.Infrastructure.ExternalServices;
 using Order.Infrastructure.Persistence;
 
 namespace Order.Infrastructure;
@@ -16,6 +18,11 @@ public static class DependencyInjection
             options.UseSqlServer(configuration.GetConnectionString("OrderDb")));
 
         services.AddScoped<IOrderDbContext>(provider => provider.GetRequiredService<OrderDbContext>());
+
+        services.AddHttpClient<IProductApiClient, ProductApiClient>(client =>
+        {
+            client.BaseAddress = new Uri(configuration["ServiceUrls:ProductService"]!);
+        }).AddStandardResilienceHandler();
 
         services.AddMassTransit(x =>
         {

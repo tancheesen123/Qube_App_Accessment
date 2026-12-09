@@ -1,6 +1,7 @@
 using Contracts.Events;
 using MassTransit;
 using MediatR;
+using Order.Core.Application.Common.Interfaces.ExternalServices;
 using Order.Core.Application.Common.Interfaces.Repositories;
 using Order.Core.Application.OrderService.DTOs;
 using Order.Core.Domain.Entities;
@@ -9,17 +10,22 @@ namespace Order.Core.Application.OrderService.Features.Command;
 
 public class CreateOrderCommand : IRequest<OrderDto>
 {
-    public List<OrderItemDto> Items { get; set; } = new();
+    public List<CreateOrderItemRequest> Items { get; set; } = new();
 
     public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, OrderDto>
     {
         private readonly IOrderDbContext _context;
         private readonly IPublishEndpoint _publishEndpoint;
+        private readonly IProductApiClient _productApiClient;
 
-        public CreateOrderCommandHandler(IOrderDbContext context, IPublishEndpoint publishEndpoint)
+        public CreateOrderCommandHandler(
+            IOrderDbContext context,
+            IPublishEndpoint publishEndpoint,
+            IProductApiClient productApiClient)
         {
             _context = context;
             _publishEndpoint = publishEndpoint;
+            _productApiClient = productApiClient;
         }
 
         public async Task<OrderDto> Handle(CreateOrderCommand command, CancellationToken cancellationToken)
@@ -27,25 +33,46 @@ public class CreateOrderCommand : IRequest<OrderDto>
             var order = new Core.Domain.Entities.OrderEntity
             {
                 Id = Guid.NewGuid(),
-                Status = OrderStatus.Pending,
                 CreatedAt = DateTime.UtcNow,
-                Items = command.Items.Select(i => new OrderItemEntity
-                {
-                    Id = Guid.NewGuid(),
-                    ProductId = i.ProductId,
-                    Quantity = i.Quantity,
-                    UnitPrice = i.UnitPrice
-                }).ToList()
+                Items = new List<OrderItemEntity>()
             };
 
-            order.Items.ForEach(i => i.OrderId = order.Id);
+            foreach (var item in command.Items)
+            {
+                var product = await _productApiClient.GetProductAsync(item.ProductId, cancellationToken);
+
+                if (product is null)
+                {
+                    
+                    order.Status = OrderStatus.Rejected;
+                    break;
+                }
+
+                order.Items.Add(new OrderItemEntity
+                {
+                    Id = Guid.NewGuid(),
+                    OrderId = order.Id,
+                    ProductId = item.ProductId,
+                    Quantity = item.Quantity,
+                    UnitPrice = product.Price
+                });
+            }
+
+            if (order.Status != OrderStatus.Rejected)
+            {
+                order.Status = OrderStatus.Pending;
+            }
+
             _context.Orders.Add(order);
             await _context.SaveChangesAsync(cancellationToken);
 
-            await _publishEndpoint.Publish(new OrderCreated(
-                order.Id,
-                order.Items.Select(i => new OrderCreatedItem(i.ProductId, i.Quantity)).ToList()
-            ), cancellationToken);
+            if (order.Status == OrderStatus.Pending)
+            {
+                await _publishEndpoint.Publish(new OrderCreated(
+                    order.Id,
+                    order.Items.Select(i => new OrderCreatedItem(i.ProductId, i.Quantity)).ToList()
+                ), cancellationToken);
+            }
 
             return new OrderDto
             {
