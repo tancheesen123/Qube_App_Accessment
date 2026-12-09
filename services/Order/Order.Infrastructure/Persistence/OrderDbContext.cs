@@ -1,9 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Order.Core.Application.Common.Interfaces.Repositories;
 using Order.Core.Domain.Entities;
 
 namespace Order.Infrastructure.Persistence;
 
-public class OrderDbContext : DbContext
+public class OrderDbContext : DbContext, IOrderDbContext
 {
     public OrderDbContext(DbContextOptions<OrderDbContext> options) : base(options)
     {

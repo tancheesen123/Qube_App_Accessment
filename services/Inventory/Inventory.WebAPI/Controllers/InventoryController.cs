@@ -43,4 +43,11 @@ public class InventoryController : ControllerBase
         var result = await _mediator.Send(command);
         return result.Success ? Ok(result) : Conflict(result);
     }
+
+    [HttpPost("increment")]
+    public async Task<IActionResult> Increment([FromBody] IncrementStockCommand command)
+    {
+        await _mediator.Send(command);
+        return Ok();
+    }
 }
