@@ -1,9 +1,9 @@
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Order.Core.Application.Common.Interfaces.ExternalServices;
 using Order.Core.Application.Common.Interfaces.Repositories;
-using Order.Infrastructure.ExternalServices;
+using Order.Core.Application.OrderService.Consumers;
 using Order.Infrastructure.Persistence;
 
 namespace Order.Infrastructure;
@@ -17,10 +17,17 @@ public static class DependencyInjection
 
         services.AddScoped<IOrderDbContext>(provider => provider.GetRequiredService<OrderDbContext>());
 
-        services.AddHttpClient<IInventoryApiClient, InventoryApiClient>(client =>
+        services.AddMassTransit(x =>
         {
-            client.BaseAddress = new Uri(configuration["ServiceUrls:InventoryService"]!);
-        }).AddStandardResilienceHandler();
+            x.AddConsumer<StockReservedConsumer>();
+            x.AddConsumer<StockReservationFailedConsumer>();
+
+            x.UsingRabbitMq((context, cfg) =>
+            {
+                cfg.Host(configuration["RabbitMq:Host"] ?? "localhost");
+                cfg.ConfigureEndpoints(context);
+            });
+        });
 
         return services;
     }

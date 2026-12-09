@@ -1,5 +1,6 @@
+using Contracts.Events;
+using MassTransit;
 using MediatR;
-using Order.Core.Application.Common.Interfaces.ExternalServices;
 using Order.Core.Application.Common.Interfaces.Repositories;
 using Order.Core.Application.OrderService.DTOs;
 using Order.Core.Domain.Entities;
@@ -13,12 +14,12 @@ public class CreateOrderCommand : IRequest<OrderDto>
     public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, OrderDto>
     {
         private readonly IOrderDbContext _context;
-        private readonly IInventoryApiClient _inventoryApiClient;
+        private readonly IPublishEndpoint _publishEndpoint;
 
-        public CreateOrderCommandHandler(IOrderDbContext context, IInventoryApiClient inventoryApiClient)
+        public CreateOrderCommandHandler(IOrderDbContext context, IPublishEndpoint publishEndpoint)
         {
             _context = context;
-            _inventoryApiClient = inventoryApiClient;
+            _publishEndpoint = publishEndpoint;
         }
 
         public async Task<OrderDto> Handle(CreateOrderCommand command, CancellationToken cancellationToken)
@@ -37,36 +38,14 @@ public class CreateOrderCommand : IRequest<OrderDto>
                 }).ToList()
             };
 
-            var succeeded = new List<OrderItem>();
-
-            foreach (var item in order.Items)
-            {
-                var decremented = await _inventoryApiClient.TryDecrementStockAsync(
-                    item.ProductId, item.Quantity, cancellationToken);
-
-                if (!decremented)
-                {
-                    foreach (var rollback in succeeded)
-                    {
-                        await _inventoryApiClient.IncrementStockAsync(
-                            rollback.ProductId, rollback.Quantity, cancellationToken);
-                    }
-
-                    order.Status = OrderStatus.Rejected;
-                    break;
-                }
-
-                succeeded.Add(item);
-            }
-
-            if (order.Status == OrderStatus.Pending)
-            {
-                order.Status = OrderStatus.Confirmed;
-            }
-
             order.Items.ForEach(i => i.OrderId = order.Id);
             _context.Orders.Add(order);
             await _context.SaveChangesAsync(cancellationToken);
+
+            await _publishEndpoint.Publish(new OrderCreated(
+                order.Id,
+                order.Items.Select(i => new OrderCreatedItem(i.ProductId, i.Quantity)).ToList()
+            ), cancellationToken);
 
             return new OrderDto
             {

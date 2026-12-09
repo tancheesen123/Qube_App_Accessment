@@ -20,7 +20,7 @@ public class OrderController : ControllerBase
     public async Task<IActionResult> Create([FromBody] CreateOrderCommand command)
     {
         var result = await _mediator.Send(command);
-        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
+        return AcceptedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
     [HttpGet("{id:guid}")]
