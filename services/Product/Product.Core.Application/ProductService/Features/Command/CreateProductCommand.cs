@@ -22,7 +22,7 @@ public class CreateProductCommand : IRequest<ProductDto>
 
         public async Task<ProductDto> Handle(CreateProductCommand command, CancellationToken cancellationToken)
         {
-            var product = new Core.Domain.Entities.Product
+            var product = new Core.Domain.Entities.ProductEntity
             {
                 Id = Guid.NewGuid(),
                 Name = command.Name,

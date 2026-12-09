@@ -9,11 +9,11 @@ public class ProductDbContext : DbContext, IProductDbContext
     {
     }
 
-    public DbSet<Core.Domain.Entities.Product> Products => Set<Core.Domain.Entities.Product>();
+    public DbSet<Core.Domain.Entities.ProductEntity> Products => Set<Core.Domain.Entities.ProductEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<Core.Domain.Entities.Product>(entity =>
+        modelBuilder.Entity<Core.Domain.Entities.ProductEntity>(entity =>
         {
             entity.Property(p => p.Price).HasPrecision(18, 2);
         });
