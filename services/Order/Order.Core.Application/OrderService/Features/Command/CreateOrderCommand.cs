@@ -15,16 +15,16 @@ public class CreateOrderCommand : IRequest<OrderDto>
     public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, OrderDto>
     {
         private readonly IOrderDbContext _context;
-        private readonly IPublishEndpoint _publishEndpoint;
+        private readonly IRequestClient<OrderCreated> _orderCreatedClient;
         private readonly IProductApiClient _productApiClient;
 
         public CreateOrderCommandHandler(
             IOrderDbContext context,
-            IPublishEndpoint publishEndpoint,
+            IRequestClient<OrderCreated> orderCreatedClient,
             IProductApiClient productApiClient)
         {
             _context = context;
-            _publishEndpoint = publishEndpoint;
+            _orderCreatedClient = orderCreatedClient;
             _productApiClient = productApiClient;
         }
 
@@ -68,10 +68,27 @@ public class CreateOrderCommand : IRequest<OrderDto>
 
             if (order.Status == OrderStatus.Pending)
             {
-                await _publishEndpoint.Publish(new OrderCreated(
+                var orderCreated = new OrderCreated(
                     order.Id,
                     order.Items.Select(i => new OrderCreatedItem(i.ProductId, i.Quantity)).ToList()
-                ), cancellationToken);
+                );
+
+                try
+                {
+                    var response = await _orderCreatedClient.GetResponse<StockReserved, StockReservationFailed>(
+                        orderCreated, cancellationToken);
+
+                    order.Status = response.Is(out Response<StockReserved>? _)
+                        ? OrderStatus.Confirmed
+                        : OrderStatus.Rejected;
+                    order.UpdatedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync(cancellationToken);
+                }
+                catch (RequestTimeoutException)
+                {
+                    // Inventory didn't respond in time — order stays Pending. StockReservedConsumer /
+                    // StockReservationFailedConsumer will update its status once the event arrives.
+                }
             }
 
             return new OrderDto

@@ -28,11 +28,23 @@ public class OrderCreatedConsumer : IConsumer<OrderCreated>
 
         if (result.Success)
         {
-            await context.Publish(new StockReserved(message.OrderId));
+            var reserved = new StockReserved(message.OrderId);
+            await context.Publish(reserved);
+
+            if (context.ResponseAddress is not null)
+            {
+                await context.RespondAsync(reserved);
+            }
         }
         else
         {
-            await context.Publish(new StockReservationFailed(message.OrderId, result.Reason ?? "Reservation failed"));
+            var failed = new StockReservationFailed(message.OrderId, result.Reason ?? "Reservation failed");
+            await context.Publish(failed);
+
+            if (context.ResponseAddress is not null)
+            {
+                await context.RespondAsync(failed);
+            }
         }
     }
 }

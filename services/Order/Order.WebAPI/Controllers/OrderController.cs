@@ -20,7 +20,12 @@ public class OrderController : ControllerBase
     public async Task<IActionResult> Create([FromBody] CreateOrderCommand command)
     {
         var result = await _mediator.Send(command);
-        return AcceptedAtAction(nameof(GetById), new { id = result.Id }, result);
+
+        // Resolved synchronously (Confirmed/Rejected) within the request/response timeout → 201.
+        // Inventory didn't respond in time → falls back to 202, client polls GetById for the outcome.
+        return result.Status == "Pending"
+            ? AcceptedAtAction(nameof(GetById), new { id = result.Id }, result)
+            : CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
     [HttpGet("{id:guid}")]

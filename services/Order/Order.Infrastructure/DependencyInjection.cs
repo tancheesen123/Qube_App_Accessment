@@ -1,3 +1,4 @@
+using Contracts.Events;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -28,6 +29,8 @@ public static class DependencyInjection
         {
             x.AddConsumer<StockReservedConsumer>();
             x.AddConsumer<StockReservationFailedConsumer>();
+
+            x.AddRequestClient<OrderCreated>(RequestTimeout.After(s: 5));
 
             x.UsingRabbitMq((context, cfg) =>
             {
