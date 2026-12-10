@@ -1,6 +1,8 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Inventory.Core.Application.Common.Interfaces.Repositories;
+using Inventory.Core.Domain.Entities;
 
 namespace Inventory.Core.Application.InventoryService.Features.Command;
 
@@ -20,6 +22,15 @@ public class ReserveStockCommand : IRequest<ReserveStockResult>
 
         public async Task<ReserveStockResult> Handle(ReserveStockCommand command, CancellationToken cancellationToken)
         {
+            
+            var existing = await _context.ProcessedOrders
+                .FirstOrDefaultAsync(p => p.OrderId == command.OrderId, cancellationToken);
+
+            if (existing is not null)
+            {
+                return new ReserveStockResult(existing.Success, existing.Reason);
+            }
+
             await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
 
             foreach (var item in command.Items)
@@ -34,12 +45,49 @@ public class ReserveStockCommand : IRequest<ReserveStockResult>
                 if (affected == 0)
                 {
                     await transaction.RollbackAsync(cancellationToken);
-                    return new ReserveStockResult(false, $"Insufficient stock or unknown product: {item.ProductId}");
+                    var reason = $"Insufficient stock or unknown product: {item.ProductId}";
+                    return await RecordOutcomeAsync(command.OrderId, success: false, reason, transaction: null, cancellationToken);
                 }
             }
 
-            await transaction.CommitAsync(cancellationToken);
-            return new ReserveStockResult(true, null);
+            return await RecordOutcomeAsync(command.OrderId, success: true, reason: null, transaction, cancellationToken);
+        }
+
+        private async Task<ReserveStockResult> RecordOutcomeAsync(
+            Guid orderId, bool success, string? reason, IDbContextTransaction? transaction, CancellationToken cancellationToken)
+        {
+            _context.ProcessedOrders.Add(new ProcessedOrderEntity
+            {
+                Id = Guid.NewGuid(),
+                OrderId = orderId,
+                Success = success,
+                Reason = reason,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                }
+            }
+            catch (DbUpdateException)
+            {
+               
+                if (transaction is not null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                }
+
+                var raced = await _context.ProcessedOrders
+                    .FirstAsync(p => p.OrderId == orderId, cancellationToken);
+                return new ReserveStockResult(raced.Success, raced.Reason);
+            }
+
+            return new ReserveStockResult(success, reason);
         }
     }
 }

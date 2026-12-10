@@ -11,12 +11,18 @@ public class InventoryDbContext : DbContext, IInventoryDbContext
     }
 
     public DbSet<StockEntity> Stocks => Set<StockEntity>();
+    public DbSet<ProcessedOrderEntity> ProcessedOrders => Set<ProcessedOrderEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<StockEntity>(entity =>
         {
             entity.HasIndex(s => s.ProductId).IsUnique();
+        });
+
+        modelBuilder.Entity<ProcessedOrderEntity>(entity =>
+        {
+            entity.HasIndex(p => p.OrderId).IsUnique();
         });
     }
 }

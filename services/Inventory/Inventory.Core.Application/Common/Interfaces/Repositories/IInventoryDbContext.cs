@@ -7,6 +7,7 @@ namespace Inventory.Core.Application.Common.Interfaces.Repositories;
 public interface IInventoryDbContext
 {
     DbSet<StockEntity> Stocks { get; }
+    DbSet<ProcessedOrderEntity> ProcessedOrders { get; }
 
     DatabaseFacade Database { get; }
 
