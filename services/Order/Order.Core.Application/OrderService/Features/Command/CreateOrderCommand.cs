@@ -17,15 +17,18 @@ public class CreateOrderCommand : IRequest<OrderDto>
         private readonly IOrderDbContext _context;
         private readonly IRequestClient<OrderCreated> _orderCreatedClient;
         private readonly IProductApiClient _productApiClient;
+        private readonly IInventoryApiClient _inventoryApiClient;
 
         public CreateOrderCommandHandler(
             IOrderDbContext context,
             IRequestClient<OrderCreated> orderCreatedClient,
-            IProductApiClient productApiClient)
+            IProductApiClient productApiClient,
+            IInventoryApiClient inventoryApiClient)
         {
             _context = context;
             _orderCreatedClient = orderCreatedClient;
             _productApiClient = productApiClient;
+            _inventoryApiClient = inventoryApiClient;
         }
 
         public async Task<OrderDto> Handle(CreateOrderCommand command, CancellationToken cancellationToken)
@@ -43,7 +46,14 @@ public class CreateOrderCommand : IRequest<OrderDto>
 
                 if (product is null)
                 {
-                    
+                    order.Status = OrderStatus.Rejected;
+                    break;
+                }
+
+                var stock = await _inventoryApiClient.GetStockAsync(item.ProductId, cancellationToken);
+
+                if (stock is null || stock.QuantityAvailable < item.Quantity)
+                {
                     order.Status = OrderStatus.Rejected;
                     break;
                 }

@@ -25,6 +25,11 @@ public static class DependencyInjection
             client.BaseAddress = new Uri(configuration["ServiceUrls:ProductService"]!);
         }).AddStandardResilienceHandler();
 
+        services.AddHttpClient<IInventoryApiClient, InventoryApiClient>(client =>
+        {
+            client.BaseAddress = new Uri(configuration["ServiceUrls:InventoryService"]!);
+        }).AddStandardResilienceHandler();
+
         services.AddMassTransit(x =>
         {
             x.AddConsumer<StockReservedConsumer>();
