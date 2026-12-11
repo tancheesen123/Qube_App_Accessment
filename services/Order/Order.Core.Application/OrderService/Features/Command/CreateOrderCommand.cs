@@ -1,6 +1,7 @@
 using Contracts.Events;
 using MassTransit;
 using MediatR;
+using Microsoft.Extensions.Logging;
 using Order.Core.Application.Common.Interfaces.ExternalServices;
 using Order.Core.Application.Common.Interfaces.Repositories;
 using Order.Core.Application.OrderService.DTOs;
@@ -18,17 +19,20 @@ public class CreateOrderCommand : IRequest<OrderDto>
         private readonly IRequestClient<OrderCreated> _orderCreatedClient;
         private readonly IProductApiClient _productApiClient;
         private readonly IInventoryApiClient _inventoryApiClient;
+        private readonly ILogger<CreateOrderCommandHandler> _logger;
 
         public CreateOrderCommandHandler(
             IOrderDbContext context,
             IRequestClient<OrderCreated> orderCreatedClient,
             IProductApiClient productApiClient,
-            IInventoryApiClient inventoryApiClient)
+            IInventoryApiClient inventoryApiClient,
+            ILogger<CreateOrderCommandHandler> logger)
         {
             _context = context;
             _orderCreatedClient = orderCreatedClient;
             _productApiClient = productApiClient;
             _inventoryApiClient = inventoryApiClient;
+            _logger = logger;
         }
 
         public async Task<OrderDto> Handle(CreateOrderCommand command, CancellationToken cancellationToken)
@@ -76,6 +80,8 @@ public class CreateOrderCommand : IRequest<OrderDto>
             _context.Orders.Add(order);
             await _context.SaveChangesAsync(cancellationToken);
 
+            string? message = null;
+
             if (order.Status == OrderStatus.Pending)
             {
                 var orderCreated = new OrderCreated(
@@ -98,6 +104,14 @@ public class CreateOrderCommand : IRequest<OrderDto>
                 {
                     // Inventory didn't respond in time — order stays Pending. StockReservedConsumer /
                     // StockReservationFailedConsumer will update its status once the event arrives.
+                    _logger.LogWarning(
+                        "Stock reservation request timed out for order {OrderId}. Is RabbitMQ and " +
+                        "Inventory.WebAPI running? Order left as Pending; status will update once " +
+                        "Inventory responds.", order.Id);
+
+                    message = "Stock reservation timed out waiting for Inventory (RabbitMQ may be " +
+                               "unreachable or Inventory.WebAPI may be down). The order is still Pending " +
+                               "and will update automatically once Inventory responds — poll GET /api/order/{id}.";
                 }
             }
 
@@ -111,7 +125,8 @@ public class CreateOrderCommand : IRequest<OrderDto>
                     ProductId = i.ProductId,
                     Quantity = i.Quantity,
                     UnitPrice = i.UnitPrice
-                }).ToList()
+                }).ToList(),
+                Message = message
             };
         }
     }
