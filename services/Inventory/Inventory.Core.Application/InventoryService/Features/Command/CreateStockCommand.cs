@@ -1,4 +1,5 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using Inventory.Core.Application.Common.Interfaces.Repositories;
 using Inventory.Core.Application.InventoryService.DTOs;
 using Inventory.Core.Domain.Entities;
@@ -13,31 +14,41 @@ public class CreateStockCommand : IRequest<StockDto>
     public class CreateStockCommandHandler : IRequestHandler<CreateStockCommand, StockDto>
     {
         private readonly IInventoryDbContext _context;
+        private readonly ILogger<CreateStockCommandHandler> _logger;
 
-        public CreateStockCommandHandler(IInventoryDbContext context)
+        public CreateStockCommandHandler(IInventoryDbContext context, ILogger<CreateStockCommandHandler> logger)
         {
             _context = context;
+            _logger = logger;
         }
 
         public async Task<StockDto> Handle(CreateStockCommand command, CancellationToken cancellationToken)
         {
-            var stock = new StockEntity
+            try
             {
-                Id = Guid.NewGuid(),
-                ProductId = command.ProductId,
-                QuantityAvailable = command.QuantityAvailable,
-                CreatedAt = DateTime.UtcNow
-            };
+                var stock = new StockEntity
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = command.ProductId,
+                    QuantityAvailable = command.QuantityAvailable,
+                    CreatedAt = DateTime.UtcNow
+                };
 
-            _context.Stocks.Add(stock);
-            await _context.SaveChangesAsync(cancellationToken);
+                _context.Stocks.Add(stock);
+                await _context.SaveChangesAsync(cancellationToken);
 
-            return new StockDto
+                return new StockDto
+                {
+                    Id = stock.Id,
+                    ProductId = stock.ProductId,
+                    QuantityAvailable = stock.QuantityAvailable
+                };
+            }
+            catch (Exception ex)
             {
-                Id = stock.Id,
-                ProductId = stock.ProductId,
-                QuantityAvailable = stock.QuantityAvailable
-            };
+                _logger.LogError(ex, "CreateStock failed for product {ProductId}", command.ProductId);
+                throw;
+            }
         }
     }
 }

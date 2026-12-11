@@ -37,97 +37,118 @@ public class CreateOrderCommand : IRequest<OrderDto>
 
         public async Task<OrderDto> Handle(CreateOrderCommand command, CancellationToken cancellationToken)
         {
-            var order = new Core.Domain.Entities.OrderEntity
+            try
             {
-                Id = Guid.NewGuid(),
-                CreatedAt = DateTime.UtcNow,
-                Items = new List<OrderItemEntity>()
-            };
+                _logger.LogInformation("=== Start CreateOrder ===");
 
-            foreach (var item in command.Items)
-            {
-                var product = await _productApiClient.GetProductAsync(item.ProductId, cancellationToken);
-
-                if (product is null)
-                {
-                    order.Status = OrderStatus.Rejected;
-                    break;
-                }
-
-                var stock = await _inventoryApiClient.GetStockAsync(item.ProductId, cancellationToken);
-
-                if (stock is null || stock.QuantityAvailable < item.Quantity)
-                {
-                    order.Status = OrderStatus.Rejected;
-                    break;
-                }
-
-                order.Items.Add(new OrderItemEntity
+                var order = new Core.Domain.Entities.OrderEntity
                 {
                     Id = Guid.NewGuid(),
-                    OrderId = order.Id,
-                    ProductId = item.ProductId,
-                    Quantity = item.Quantity,
-                    UnitPrice = product.Price
-                });
-            }
+                    CreatedAt = DateTime.UtcNow,
+                    Items = new List<OrderItemEntity>()
+                };
 
-            if (order.Status != OrderStatus.Rejected)
-            {
-                order.Status = OrderStatus.Pending;
-            }
+                string? message = null;
 
-            _context.Orders.Add(order);
-            await _context.SaveChangesAsync(cancellationToken);
-
-            string? message = null;
-
-            if (order.Status == OrderStatus.Pending)
-            {
-                var orderCreated = new OrderCreated(
-                    order.Id,
-                    order.Items.Select(i => new OrderCreatedItem(i.ProductId, i.Quantity)).ToList()
-                );
-
-                try
+                foreach (var item in command.Items)
                 {
-                    var response = await _orderCreatedClient.GetResponse<StockReserved, StockReservationFailed>(
-                        orderCreated, cancellationToken);
+                    var product = await _productApiClient.GetProductAsync(item.ProductId, cancellationToken);
 
-                    order.Status = response.Is(out Response<StockReserved>? _)
-                        ? OrderStatus.Confirmed
-                        : OrderStatus.Rejected;
-                    order.UpdatedAt = DateTime.UtcNow;
-                    await _context.SaveChangesAsync(cancellationToken);
+                    if (product is null)
+                    {
+                        message = $"Product {item.ProductId} was not found.";
+                        _logger.LogWarning("Rejecting order {OrderId}: {Reason}", order.Id, message);
+                        order.Status = OrderStatus.Rejected;
+                        break;
+                    }
+
+                    var stock = await _inventoryApiClient.GetStockAsync(item.ProductId, cancellationToken);
+
+                    if (stock is null || stock.QuantityAvailable < item.Quantity)
+                    {
+                        message = stock is null
+                            ? $"No stock record exists for product {item.ProductId}."
+                            : $"Insufficient stock for product {item.ProductId}: requested {item.Quantity}, available {stock.QuantityAvailable}.";
+                        _logger.LogWarning("Rejecting order {OrderId}: {Reason}", order.Id, message);
+                        order.Status = OrderStatus.Rejected;
+                        break;
+                    }
+
+                    order.Items.Add(new OrderItemEntity
+                    {
+                        Id = Guid.NewGuid(),
+                        OrderId = order.Id,
+                        ProductId = item.ProductId,
+                        Quantity = item.Quantity,
+                        UnitPrice = product.Price
+                    });
                 }
-                catch (RequestTimeoutException)
-                {
-                    // Inventory didn't respond in time — order stays Pending. StockReservedConsumer /
-                    // StockReservationFailedConsumer will update its status once the event arrives.
-                    _logger.LogWarning(
-                        "Stock reservation request timed out for order {OrderId}. Is RabbitMQ and " +
-                        "Inventory.WebAPI running? Order left as Pending; status will update once " +
-                        "Inventory responds.", order.Id);
 
-                    message = "Stock reservation timed out waiting for Inventory (RabbitMQ may be " +
-                               "unreachable or Inventory.WebAPI may be down). The order is still Pending " +
-                               "and will update automatically once Inventory responds — poll GET /api/order/{id}.";
+                if (order.Status != OrderStatus.Rejected)
+                {
+                    order.Status = OrderStatus.Pending;
                 }
-            }
 
-            return new OrderDto
-            {
-                Id = order.Id,
-                Status = order.Status.ToString(),
-                CreatedAt = order.CreatedAt,
-                Items = order.Items.Select(i => new OrderItemDto
+                _context.Orders.Add(order);
+                await _context.SaveChangesAsync(cancellationToken);
+
+                if (order.Status == OrderStatus.Pending)
                 {
-                    ProductId = i.ProductId,
-                    Quantity = i.Quantity,
-                    UnitPrice = i.UnitPrice
-                }).ToList(),
-                Message = message
-            };
+                    var orderCreated = new OrderCreated(
+                        order.Id,
+                        order.Items.Select(i => new OrderCreatedItem(i.ProductId, i.Quantity)).ToList()
+                    );
+
+                    try
+                    {
+                        var response = await _orderCreatedClient.GetResponse<StockReserved, StockReservationFailed>(
+                            orderCreated, cancellationToken);
+
+                        order.Status = response.Is(out Response<StockReserved>? _)
+                            ? OrderStatus.Confirmed
+                            : OrderStatus.Rejected;
+                        order.UpdatedAt = DateTime.UtcNow;
+                        await _context.SaveChangesAsync(cancellationToken);
+
+                        _logger.LogInformation(
+                            "Order {OrderId} resolved to {Status} after stock reservation.",
+                            order.Id, order.Status);
+                    }
+                    catch (RequestTimeoutException)
+                    {
+                        // Inventory didn't respond in time — order stays Pending. StockReservedConsumer /
+                        // StockReservationFailedConsumer will update its status once the event arrives.
+                        _logger.LogWarning(
+                            "Stock reservation request timed out for order {OrderId}. Is RabbitMQ and " +
+                            "Inventory.WebAPI running? Order left as Pending; status will update once " +
+                            "Inventory responds.", order.Id);
+
+                        message = "Stock reservation timed out waiting for Inventory (RabbitMQ may be " +
+                                   "unreachable or Inventory.WebAPI may be down). The order is still Pending " +
+                                   "and will update automatically once Inventory responds — poll GET /api/order/{id}.";
+                    }
+                }
+
+                return new OrderDto
+                {
+                    Id = order.Id,
+                    Status = order.Status.ToString(),
+                    CreatedAt = order.CreatedAt,
+                    Items = order.Items.Select(i => new OrderItemDto
+                    {
+                        ProductId = i.ProductId,
+                        Quantity = i.Quantity,
+                        UnitPrice = i.UnitPrice
+                    }).ToList(),
+                    Message = message
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "CreateOrder Error");
+                throw;
+            }
+            
         }
     }
 }
