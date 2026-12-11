@@ -33,7 +33,7 @@ Client
 
 - Steps 1–2 are plain HTTP reads — fast rejection for an obviously bad order (unknown product, not enough stock), with zero RabbitMQ traffic.
 - Step 3–4 is the only step that actually changes stock, and it goes through RabbitMQ (MassTransit) so the reservation is safe even if two orders race for the same item.
-- Step 5: if Inventory answers in time, `POST /api/order` returns **`201 Created`** with the final `Confirmed`/`Rejected` status. If it's slow, the order stays `Pending` and the response falls back to **`202 Accepted`** — poll `GET /api/order/{id}` for the outcome.
+- Step 5: if Inventory answers in time, `POST /api/order` returns **`201 Created`** with the final `Confirmed`/`Rejected` status. If it's slow, the order stays `Pending` and the response falls back to **`202 Accepted`**, with a `message` field explaining why (e.g. Inventory/RabbitMQ unreachable) — poll `GET /api/order/{id}` for the outcome.
 
 ### Why it can't oversell
 
@@ -49,7 +49,7 @@ RabbitMQ can redeliver the same message more than once. Inventory remembers ever
 - .NET 9 / ASP.NET Core Web API
 - EF Core 9 (SQL Server)
 - MediatR (CQRS)
-- MassTransit 8.3.4 + RabbitMQ (event-driven messaging)
+- MassTransit 8.5.12 + RabbitMQ (event-driven messaging)
 - Swagger UI on every service
 - `Microsoft.Extensions.Http.Resilience` (retry/resilience on HTTP calls)
 
